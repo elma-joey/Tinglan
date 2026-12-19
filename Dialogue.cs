@@ -54,6 +54,9 @@ static class Dialogue {
         if (Regex.IsMatch(s,@"^(?:不要|别|不用|不许|先别|请勿|不要再|取消)")) return "好的，我不操作。";
         return null;
     }
+    internal static bool Document(string text) {
+        return text.Length>=1200 || Regex.IsMatch(text,@"(?:总结|审阅|分析|解读|整理|对比|比较).{0,8}(?:长文|文档|报表|报告|合同|论文)");
+    }
     internal static bool CompareScreen(string text) {
         return Regex.IsMatch(Clean(text),@"^(?:对比|比较)(?:一下)?(?:刚才和现在的|刚才的|前后的)?(?:主屏|屏幕|画面)(?:变化)?$");
     }

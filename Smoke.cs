@@ -108,6 +108,7 @@ class Smoke {
         ui.window.Show();
         Console.WriteLine(Get<TextBlock>("KeyHint").Text);
         ui.window.Hide();
+        for(int i=0;i<100 && Get<Button>("Connection").Content.ToString().Contains("正在连接");i++) await Task.Delay(30);
         Snapshot("small.png",480,606);
         Snapshot("jarvis.png");
         ui.mini.Opacity=0;
@@ -234,7 +235,17 @@ class Smoke {
         input.Text="展开讲讲"; Click("Send"); await Idle();
         Check(dialog.Text.Contains("接着聊火星") && ui.spoken==speechCount,"context and silent mode");
         input.Text="检查进程"; Click("Send"); await Idle();
-        Check(dialog.Text.Contains("当前会话 3") && !dialog.Text.Contains("流式片段"),"one server, separate ephemeral threads, final replaces deltas");
+        Check(dialog.Text.Contains("当前会话 1") && !dialog.Text.Contains("流式片段"),"one warm thread, final replaces deltas");
+        Check(Get<Button>("Connection").Content.ToString().Contains("GPT-6.1 Terra  ·  Priority"),"connected model and tier");
+        input.Text="打开飞书，搜索张三"; Click("Send"); await Idle();
+        Check(dialog.Text.Contains("连续操作需要开启") && ui.captures==0,"control requires three switches");
+        Check(Assistant.VisualRequest("打开飞书")==null && Assistant.VisualRequest("视觉操作，向下滚动")=="向下滚动","local vs visual routing");
+        int denied=0;
+        foreach(var action in new[]{"click","type","scroll_down","shell"}) {
+            try {Assistant.CheckedStep("搜索张三",action,action=="click"?"发送":"李四");}
+            catch(InvalidOperationException) {denied++;}
+        }
+        Check(denied==4,"deny unrelated actions and injected text");
         Get<CheckBox>("ScreenMode").IsChecked=true;
         ui.window.Show();
         input.Text="看看屏幕上的报错"; Click("Send"); await Idle();
@@ -253,8 +264,10 @@ class Smoke {
         Click("Send"); await Idle();
         Check(!dialog.Text.Contains("流式片段"),"cancel stream");
         input.Text="检查进程"; Click("Send"); await Idle();
-        Check(dialog.Text.Contains("当前会话 1"),"reconnect after cancellation");
+        Check(dialog.Text.EndsWith("当前会话 1"),"reconnect after cancellation");
         Click("Clear");
+        input.Text="检查进程"; Click("Send"); await Idle();
+        Check(dialog.Text.EndsWith("当前会话 2"),"clear rotates warm thread");
         input.Text="换个话题"; Click("Send"); await Idle();
         Check(!dialog.Text.Contains("接着聊火星"),"clear context");
         Check(LiveCommand.Parse("不要点击设置")==null && LiveCommand.Parse("请点击设置按钮").label=="设置" &&
@@ -280,6 +293,23 @@ class Smoke {
             using(var limit=new CancellationTokenSource(5000)) {
                 string comparison=await connection.Ask("比较两张图片","/9j/YQ==",s=>{},limit.Token,"/9j/Yg==");
                 Check(comparison=="先旧后新","two-image request preserves order");
+                Check(connection.CodeModel=="gpt-6.3-astra","project model discovered");
+                string status="";
+                connection.Status=(title,detail)=>status=title;
+                await connection.Ask("分析这份长文",null,s=>{},limit.Token,null,null,true);
+                Check(status.Contains("Sol") && !status.Contains("Priority"),"isolated document model and tier");
+                string visualAnswer=await connection.Ask("搜索张三","/9j/YQ==",s=>{},limit.Token,null,null,false,(action,label,serial)=>{
+                    var step=Assistant.CheckedStep("搜索张三",action,label);
+                    Check(step.op==(serial==1?"click":"type"),"checked visual step "+serial);
+                    return Task.FromResult("frame"+serial);
+                });
+                Check(visualAnswer=="核对了两个新画面" && status.Contains("Terra"),"desktop tool rechecks both frames");
+                string current="";
+                for(int i=1;i<=17;i++) {
+                    current=await connection.Ask("用户：检查进程",null,s=>{},limit.Token);
+                    if(i<=16 && current!="当前会话 1") throw new Exception("chat was rotated early");
+                }
+                Check(current=="当前会话 5","16 turns on warm chat then rotate, images and tools isolated");
             }
         } finally {connection.Close();}
         monitor.IsChecked=false;

@@ -8,7 +8,7 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("听澜 Tinglan")]
 [assembly: AssemblyProduct("Tinglan")]
-[assembly: AssemblyVersion("0.5.0.0")]
+[assembly: AssemblyVersion("0.6.0.0")]
 
 static class Launcher {
     static bool Matches(string file,string expected) {

@@ -61,6 +61,10 @@ partial class Assistant {
                 key = "F10";
                 hotkey = Desktop.RegisterHotKey(handle, 1, 0x4003, 0x79);
             }
+            if (!hotkey) {
+                key = "F7";
+                hotkey = Desktop.RegisterHotKey(handle, 1, 0x4003, 0x76);
+            }
             Label("KeyHint").Text = keyText = hotkey ? "点击声环说话   /   Ctrl + Alt + "+key+" 全局收音" : "点击声环说话  ·  全局快捷键已被占用";
         };
         window.Closed += delegate {
@@ -110,7 +114,7 @@ partial class Assistant {
 
     async void WarmVoice(object sender,EventArgs args) {
         window.ContentRendered-=WarmVoice;
-        try { await Task.Run((Action)Voice.WarmUp); }
+        try { await Task.WhenAll(Task.Run((Action)Voice.WarmUp),bridge.Warm()); }
         catch (Exception ex) { Notify("本地语音模型加载失败。"+ex.Message,true); }
     }
 
@@ -177,6 +181,7 @@ partial class Assistant {
         Label("State").Text = hearing ? "正在收音" : request != null ? "Codex 运行中" : "麦克风已关闭";
         Label("Headline").Text = hearing ? (agent ? "请说出你的任务" : "请说一句口令") :
             request != null ? "正在等待 Codex 回复" : agent ? "说出你的任务" : "说一句电脑口令";
+        Btn("Connection").Visibility=chat ? Visibility.Visible : Visibility.Collapsed;
         if (chat) RefreshChat();
         else { Label("KeyHint").Text=keyText; Btn("Mic").ToolTip="开始或取消本次语音"; }
         if(!chat) DisplaySignal(hearing ? Signal.Listening : request!=null ? Signal.Task : Signal.Off);
@@ -274,7 +279,7 @@ partial class Assistant {
         result.Text = "正在处理…";
         Notify("已提交只读任务。按 Esc 或点击取消可停止等待。");
         try {
-            result.Text = await Codex.Ask(folder,text,request.Token);
+            result.Text = await Codex.Ask(folder,text,request.Token,false,bridge.CodeModel);
             result.ScrollToHome();
             Notify("已收到回复。每次发送都使用独立会话。");
         } catch (Exception ex) {

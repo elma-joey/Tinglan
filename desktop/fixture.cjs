@@ -26,6 +26,9 @@ async function test() {
   try {
     await assert.rejects(call("pointer"));
     await call("start");
+    const samples=(await call("status")).samples;
+    await call("view",{fresh:true});
+    assert((await call("status")).samples>samples);
     assert.equal((await call("lookup")).hit,false);
     await assert.rejects(call("click",{version:9999}));
     assert.equal((await call("click")).learned,true);

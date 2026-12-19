@@ -58,7 +58,7 @@ function desktop(driver, target, file) {
       count: memory.entries.size, age: Math.round(performance.now() - current.at),
     };
     if (m.op === "view") {
-      const frame = performance.now() - current.at <= 150 ? current : sample();
+      const frame = !m.fresh && performance.now() - current.at <= 150 ? current : sample();
       return { width: frame.width, height: frame.height, version: frame.version, pixels: frame.bitmap,
         previous: m.compare && previous ? previous.bitmap : null };
     }

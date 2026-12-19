@@ -23,6 +23,14 @@ partial class Assistant {
 
     void InitChat() {
         transcript=Ui<TextBox>("Transcript");
+        var connection=Btn("Connection");
+        bridge.Status=(title,detail)=>{connection.Content=title;connection.ToolTip=detail;};
+        connection.Click+=async delegate {
+            if(Busy) return;
+            bridge.Close();
+            turns.Clear();
+            await bridge.Warm();
+        };
         Ui<CheckBox>("ScreenMode").Click+=delegate { Notify(ChatHint); };
         Btn("Chat").Click+=delegate { Mode(false,true); };
         Btn("Wake").Click+=delegate { if (Busy) Stop(); else RunChat(true,null); };
@@ -42,7 +50,7 @@ partial class Assistant {
         Ui<FrameworkElement>("Prompts").Visibility=chat && transcript.Text.Length==0 ? Visibility.Visible : Visibility.Collapsed;
     }
     void ClearChat() {
-        bridge.Close();
+        bridge.ResetContext();
         turns.Clear();
         Subtitle("");
         transcript.Clear();
@@ -63,6 +71,7 @@ partial class Assistant {
         Refresh();
     }
     void RefreshChat() {
+        Btn("Connection").IsEnabled=!Busy;
         Ui<CheckBox>("ScreenMode").IsEnabled=!Busy;
         Btn("Wake").Content=wake ? "关闭语音唤醒" : "开启语音唤醒";
         Btn("Wake").Foreground=wake ? peach : mint;
@@ -70,7 +79,8 @@ partial class Assistant {
         Btn("Send").Content=Busy ? "停止" : "发送";
         Label("State").Text=Busy ? status : "麦克风已关闭";
         Label("Headline").Text=Busy ? heading : "你好，我是贾维斯";
-        Label("KeyHint").Text=Busy ? (wake && signal==Signal.Listening ? "说「休息吧」结束对话   /   Esc 停止监听" :
+        Label("KeyHint").Text=Busy ? (visualListening ? "说「停止操作」或按 Ctrl + Shift + F11 停止" :
+            wake && signal==Signal.Listening ? "说「休息吧」结束对话   /   Esc 停止监听" :
             signal==Signal.Speaking || signal==Signal.Processing ? "收音已暂停   /   Esc 停止" : "按 Esc 或点击声环停止") : keyText;
         DisplaySignal(Busy ? signal : Signal.Off);
     }
@@ -155,6 +165,7 @@ partial class Assistant {
                 if (String.IsNullOrWhiteSpace(text)) {
                     if (!continuous) Notify("没有听清，请再说一次。",true);
                     waiting=true;
+                    bridge.ResetContext();
                     turns.Clear();
                     lastCommand=null;
                     continue;
@@ -164,6 +175,18 @@ partial class Assistant {
                 if (named && text.Length==0) {
                     AddLine("贾维斯","我在，请说。");
                     await Speak("我在，请说。",token);
+                    continue;
+                }
+                string goal=VisualRequest(text);
+                if(goal!=null) {
+                    AddLine("你","连续视觉操作（指令已隐藏）");
+                    string reply;
+                    try { reply=await RunVisual(goal,typed==null,token); }
+                    catch(Exception ex) { token.ThrowIfCancellationRequested(); reply="视觉操作已停止。"+ex.Message; }
+                    token.ThrowIfCancellationRequested();
+                    AddLine("贾维斯",reply);
+                    await Speak(reply,token);
+                    lastCommand=null;
                     continue;
                 }
                 var operation=LiveCommand.Parse(text);
@@ -191,6 +214,7 @@ partial class Assistant {
                 string clean=Dialogue.Clean(text);
                 bool off=clean=="关闭唤醒" || clean=="关闭语音唤醒" || clean=="停止监听" || clean=="关闭麦克风";
                 if (off || clean=="结束对话" || clean=="休息" || clean=="再见" || clean=="先这样" || clean=="不用了") {
+                    bridge.ResetContext();
                     turns.Clear();
                     lastCommand=null;
                     string goodbye=off ? "好的，已停止监听。" : continuous ? "好的，需要时再叫我。" : "好的，再见。";
@@ -230,6 +254,7 @@ partial class Assistant {
                 }
                 token.ThrowIfCancellationRequested();
                 AddLine("贾维斯",answer);
+                if(Dialogue.Document(text) && !Dialogue.WantsScreen(text)) bridge.ResetContext();
                 if(!Dialogue.WantsScreen(text))
                     turns.Enqueue("用户："+text+"\n贾维斯："+answer.Substring(0,Math.Min(answer.Length,500)));
                 while(turns.Count>4) turns.Dequeue();
@@ -237,7 +262,7 @@ partial class Assistant {
             } while(continuous);
         } catch (Exception ex) {
             draft=null;
-            if (token.IsCancellationRequested) { turns.Clear(); Notify("已停止，麦克风已关闭。"); }
+            if (token.IsCancellationRequested) { bridge.ResetContext(); turns.Clear(); Notify("已停止，麦克风已关闭。"); }
             else {
                 string detail=ex is OperationCanceledException ? "回答超时，请稍后再试。" : ex.Message;
                 failed=true;
@@ -283,7 +308,7 @@ partial class Assistant {
                     transcript.AppendText(delta);
                     transcript.ScrollToEnd();
                     Subtitle(transcript.Text.Substring(previous.Length).Trim());
-                },timeout.Token,prior);
+                },timeout.Token,prior,"用户："+text,Dialogue.Document(text));
             } finally {
                 if(!first) transcript.Text=previous;
             }

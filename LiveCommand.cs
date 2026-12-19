@@ -33,7 +33,10 @@ sealed class LiveCommand {
     }
 
     [DllImport("user32.dll")] internal static extern IntPtr GetForegroundWindow();
-    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h,out int pid);
+    [DllImport("user32.dll")] internal static extern uint GetWindowThreadProcessId(IntPtr h,out int pid);
+    internal static bool Restricted(string scope) {
+        return Regex.IsMatch(scope,@"^(?:tinglan|cmd|conhost|powershell.*|pwsh|WindowsTerminal|regedit|consent|CredentialUIBroker|LogonUI)$",RegexOptions.IgnoreCase);
+    }
 
     // UI Automation supplies a target, never text or instructions to the model.
     static Point? Resolve(IntPtr window,string label) {
@@ -46,7 +49,7 @@ sealed class LiveCommand {
             if(!props.IsEnabled || props.IsOffscreen || props.IsPassword ||
                 (kind!=ControlType.Button && kind!=ControlType.TabItem && kind!=ControlType.MenuItem &&
                  kind!=ControlType.CheckBox && kind!=ControlType.Hyperlink && kind!=ControlType.ListItem &&
-                 kind!=ControlType.RadioButton && kind!=ControlType.TreeItem)) continue;
+                 kind!=ControlType.RadioButton && kind!=ControlType.TreeItem && kind!=ControlType.Edit)) continue;
             Point p;
             if(!element.TryGetClickablePoint(out p)) continue;
             if(point!=null) throw new InvalidOperationException("有多个同名目标，请把鼠标移到目标上再说单击。");
@@ -78,7 +81,7 @@ sealed class LiveCommand {
         if(pid==Process.GetCurrentProcess().Id) return "请先切到目标窗口，再用全局快捷键或语音唤醒下达口令。";
         string scope;
         using(var process=Process.GetProcessById(pid)) scope=process.ProcessName;
-        if(Regex.IsMatch(scope,@"^(?:tinglan|cmd|conhost|powershell.*|pwsh|WindowsTerminal|regedit|consent|CredentialUIBroker|LogonUI)$",RegexOptions.IgnoreCase))
+        if(Restricted(scope))
             return "此窗口需要手动操作。";
         long window=hwnd.ToInt64();
         if(op=="type" || label=="粘贴") {

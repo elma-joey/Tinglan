@@ -9,9 +9,9 @@ using System.Windows.Controls;
 
 partial class Assistant {
     bool ScreenEnabled {get {return Ui<CheckBox>("ScreenMode").IsChecked==true;}}
-    string ChatHint {get {return live!=null ? "主屏在本机持续采样。"+(ScreenEnabled?"看屏问答发 1 张图，明确对比时发 2 张。":"不会自动发图。")+"Ctrl + Shift + F11 停止。":ScreenEnabled ?
+    string ChatHint {get {return live!=null ? "主屏在本机持续采样。"+(ScreenEnabled?(ControlOn?"视觉操作逐步发主屏截图给模型。":"看屏问答发 1 张图，明确对比时发 2 张。"):"不会自动发图。")+"Ctrl + Shift + F11 停止。":ScreenEnabled ?
         "按需看屏已开启。说「看看屏幕」时会将一张主屏截图和问题发给 Codex。请避开敏感内容。" :
-        "本地唤醒和执行口令。其他问题及最近 4 轮问答发给 Codex。看屏已关闭。";}}
+        "本地唤醒和执行口令。普通对话由 Codex 接续，清空可重置上下文。看屏已关闭。";}}
 
     static string EncodeLive(LiveDesktop.Result frame,byte[] pixels) {
         if(frame.width<1 || frame.width>1280 || frame.height<1 || frame.height>1280 ||

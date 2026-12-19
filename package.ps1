@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 Push-Location $PSScriptRoot
 try {
-    $output = Join-Path $PSScriptRoot 'dist\v0.5.0'
+    $output = Join-Path $PSScriptRoot 'dist\v0.6.0'
     $app = Join-Path $output 'app'
     ./build.ps1 -OutputDir $app
     . ./desktop-runtime.ps1
