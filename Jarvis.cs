@@ -8,7 +8,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Shapes;
 
 partial class Assistant {
     const string ChatHint = "唤醒监听在本机进行。对话时，常用口令在本地执行，其他问题及最近 4 轮问答会发送到 Codex。";
@@ -32,21 +31,31 @@ partial class Assistant {
         }
     }
     void ShowExamples() {
+        Ui<RowDefinition>("HeroRow").Height =
+            new GridLength(!chat || transcript.Text.Length>0 ? 1.4 : 2.6,GridUnitType.Star);
+        if (chat) {
+            Label("Caption").Text=transcript.Text.Length==0?"试着说":"当前对话";
+            Btn("Clear").Visibility=transcript.Text.Length==0 && input.Text.Length==0 ? Visibility.Hidden : Visibility.Visible;
+        } else Btn("Clear").Visibility=Visibility.Visible;
         transcript.Visibility=chat && transcript.Text.Length>0 ? Visibility.Visible : Visibility.Collapsed;
         Ui<FrameworkElement>("Prompts").Visibility=chat && transcript.Text.Length==0 ? Visibility.Visible : Visibility.Collapsed;
     }
     void ClearChat() {
         turns.Clear();
+        Subtitle("");
         transcript.Clear();
+        Refresh();
         ShowExamples();
     }
     void AddLine(string name, string message) {
         if (transcript.Text.Length>12000) transcript.Text=transcript.Text.Substring(transcript.Text.IndexOf('\n',4000)+1);
+        Subtitle(name+"   "+message);
         transcript.AppendText((transcript.Text.Length==0 ? "" : "\n\n")+name+"   "+message);
         ShowExamples();
         transcript.ScrollToEnd();
     }
-    void Stage(string state,string title) {
+    void Stage(Signal kind,string state,string title) {
+        signal=kind;
         status=state;
         heading=title;
         Refresh();
@@ -56,16 +65,15 @@ partial class Assistant {
         Btn("Wake").Foreground=wake ? peach : mint;
         Btn("Wake").IsEnabled=wake || !Busy;
         Btn("Send").Content=Busy ? "停止" : "发送";
-        Btn("Mic").ToolTip=Busy ? "停止对话并关闭收音" : "说一句话";
         Label("State").Text=Busy ? status : "麦克风已关闭";
         Label("Headline").Text=Busy ? heading : "你好，我是贾维斯";
-        Label("KeyHint").Text=Busy ? (wake ? "按 Esc 或快捷键停止  ·  说「休息吧」结束对话" : "按 Esc 或快捷键停止") : keyText;
-        Ui<Ellipse>("Disc").Fill=Busy && status!="等待唤醒" ? peach : mint;
-        Ui<Ellipse>("Light").Fill=Busy ? mint : muted;
+        Label("KeyHint").Text=Busy ? (wake && signal==Signal.Listening ? "说「休息吧」结束对话   /   Esc 停止监听" :
+            signal==Signal.Speaking || signal==Signal.Processing ? "收音已暂停   /   Esc 停止" : "按 Esc 或点击声环停止") : keyText;
+        DisplaySignal(Busy ? signal : Signal.Off);
     }
 
     async Task<string> Listen(bool waiting, CancellationToken token) {
-        Stage(waiting ? "等待唤醒" : "正在收音",waiting ? "说「贾维斯」唤醒我" : "我在听，请说");
+        Stage(waiting ? Signal.Standby : Signal.Listening, waiting ? "等待唤醒" : "正在收音",waiting ? "说「贾维斯」唤醒我" : "我在听，请说");
         using (var ear=Desktop.Engine(true))
         using (var limit=CancellationTokenSource.CreateLinkedTokenSource(token)) {
             if (waiting) {
@@ -107,7 +115,7 @@ partial class Assistant {
                 }
                 token.ThrowIfCancellationRequested();
                 if (hit==null || hit.Audio==null) return "";
-                if (!waiting) Stage("本地转写","正在听懂你的话");
+                if (!waiting) Stage(Signal.Processing,"本地转写","正在听懂你的话");
                 var audio=hit.Audio;
                 string text=await Task.Run(()=>Voice.Recognize(audio),token);
                 token.ThrowIfCancellationRequested();
@@ -121,11 +129,15 @@ partial class Assistant {
 
     async Task Speak(string answer,CancellationToken token) {
         if (Ui<CheckBox>("ReadAloud").IsChecked!=true) return;
-        Stage("正在说话","正在语音回复");
+        Stage(Signal.Speaking,"正在说话","正在语音回复");
         try {
             using(var speaker=new SpeechSynthesizer()) {
                 speaker.SelectVoiceByHints(VoiceGender.NotSet,VoiceAge.NotSet,0,CultureInfo.GetCultureInfo("zh-CN"));
                 var done=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                speaker.VisemeReached+=(s,e)=>window.Dispatcher.BeginInvoke(new Action(()=>{
+                    if (!token.IsCancellationRequested && signal==Signal.Speaking)
+                        DrawWave(e.Viseme==0 ? 0 : 28+e.Viseme%7*7);
+                }));
                 speaker.SpeakCompleted+=(s,e)=>{
                     if (e.Error!=null) done.TrySetException(e.Error);
                     else done.TrySetResult(true);
@@ -158,6 +170,7 @@ partial class Assistant {
         string draft=null;
         bool waiting=continuous;
         string lastCommand=null;
+        bool failed=false;
         try {
             Notify(ChatHint);
             do {
@@ -214,7 +227,7 @@ partial class Assistant {
                 } else {
                     answer=Dialogue.Reply(text);
                     if (answer==null) {
-                        Stage("Codex 对话","正在思考");
+                        Stage(Signal.Processing,"Codex 对话","正在思考");
                         using (var timeout=CancellationTokenSource.CreateLinkedTokenSource(token)) {
                             timeout.CancelAfter(TimeSpan.FromSeconds(75));
                             answer=await Codex.Chat(Dialogue.Prompt(turns,text),timeout.Token);
@@ -232,6 +245,7 @@ partial class Assistant {
             if (token.IsCancellationRequested) { turns.Clear(); Notify("已停止，麦克风已关闭。"); }
             else {
                 string detail=ex is OperationCanceledException ? "回答超时，请稍后再试。" : ex.Message;
+                failed=true;
                 Notify("本次对话已停止。"+detail,true);
                 AddLine("提示",detail);
             }
@@ -240,13 +254,13 @@ partial class Assistant {
             session.Dispose();
             session=null;
             Refresh();
+            if(failed) DisplaySignal(Signal.Error);
         }
         if (draft!=null && !token.IsCancellationRequested) {
             Mode(true);
             if (draft.Length>0) input.AppendText((input.Text.Length>0 ? "\n" : "")+draft);
             Notify("已转到 Codex 草稿。请核对任务及工作目录，再点击发送。");
-            if (window.WindowState==WindowState.Minimized) window.WindowState=WindowState.Normal;
-            window.Activate();
+            Expand();
         }
     }
 }

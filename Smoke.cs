@@ -14,16 +14,21 @@ class Smoke {
     static T Get<T>(string name) where T:class { return (T)ui.window.FindName(name); }
     static void Click(string name) { Get<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); }
     static void Check(bool ok,string title) { if (!ok) throw new Exception(title); Console.WriteLine("PASS "+title); }
-    static void Snapshot(string file) {
-        var layout = (FrameworkElement)ui.window.Content;
-        layout.Measure(new Size(596,650));
-        layout.Arrange(new Rect(0,0,596,650));
+    static void Snapshot(string file,int width=598,int height=828,bool compact=false) {
+        if(!compact) {
+            ui.window.Width=width;
+            ui.window.Height=height;
+            ui.window.UpdateLayout();
+        }
+        var layout = (FrameworkElement)(compact?ui.mini:ui.window).Content;
+        layout.Measure(new Size(width,height));
+        layout.Arrange(new Rect(0,0,width,height));
         layout.UpdateLayout();
-        var bitmap = new RenderTargetBitmap(596,650,96,96,PixelFormats.Pbgra32);
+        var bitmap = new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);
         var visual = new DrawingVisual();
         using (var c = visual.RenderOpen()) {
-            c.DrawRectangle(ui.window.Background,null,new Rect(0,0,596,650));
-            c.DrawRectangle(new VisualBrush(layout),null,new Rect(26,20,544,612));
+            if(!compact)c.DrawRectangle(ui.window.Background,null,new Rect(0,0,width,height));
+            c.DrawRectangle(new VisualBrush(layout){ ViewboxUnits=BrushMappingMode.Absolute, Viewbox=new Rect(0,0,width,height) },null,new Rect(0,0,width,height));
         }
         bitmap.Render(visual);
         var png = new PngBitmapEncoder();
@@ -66,7 +71,15 @@ class Smoke {
         ui.window.Show();
         Console.WriteLine(Get<TextBlock>("KeyHint").Text);
         ui.window.Hide();
+        Snapshot("small.png",480,606);
         Snapshot("jarvis.png");
+        ui.mini.Opacity=0;
+        Click("Float");
+        Check(ui.mini.IsVisible && !ui.window.IsVisible,"compact mode");
+        Snapshot("mini.png",356,72,true);
+        ((Button)ui.mini.FindName("Expand")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(!ui.mini.IsVisible && ui.window.IsVisible,"return to full window");
+        ui.window.Hide();
         Click("Local");
         Snapshot("desktop.png");
         string last="";
@@ -125,7 +138,20 @@ class Smoke {
         QueueVoice("贾维斯");
         QueueVoice("停止监听");
         Click("Wake");
+        Snapshot("standby.png");
+        for (int i=0;i<200 && Get<Button>("Wake").IsEnabled;i++) {
+            if (Get<TextBlock>("State").Text=="正在说话") {
+                Snapshot("speaking.png");
+                Click("Float");
+                Check(Get<TextBlock>("State").Text=="正在说话","switch without cancelling speech");
+                Snapshot("mini-reply.png",356,126,true);
+                break;
+            }
+            await Task.Delay(25);
+        }
         await Idle();
+        ((Button)ui.mini.FindName("Expand")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        ui.window.Hide();
         var dialog=Get<TextBox>("Transcript");
         Console.WriteLine(dialog.Text);
         Console.WriteLine(Get<TextBlock>("Notice").Text);
@@ -145,14 +171,14 @@ class Smoke {
         int speechCount=ui.spoken;
         Click("Clear");
         Get<CheckBox>("ReadAloud").IsChecked=false;
-        input.Text="聊一聊太阳系"; Click("Send"); await Idle();
+        input.Text="聊一聊太阳系"; Click("Send"); Snapshot("thinking.png"); await Idle();
         input.Text="展开讲讲"; Click("Send"); await Idle();
         Check(dialog.Text.Contains("接着聊火星") && ui.spoken==speechCount,"context and silent mode");
         Click("Clear");
         input.Text="换个话题"; Click("Send"); await Idle();
         Check(!dialog.Text.Contains("接着聊火星"),"clear context");
-        input.Text="让代码助手检查这个项目"; Click("Send"); await Idle();
-        Check(input.Text.Contains("检查这个项目") && Get<TextBox>("Result").Text==prompt,"draft only");
+        input.Text="让代码助手检查这个项目"; Click("Float"); Click("Send"); await Idle();
+        Check(ui.window.IsVisible && !ui.mini.IsVisible && input.Text.Contains("检查这个项目") && Get<TextBox>("Result").Text==prompt,"restore to draft only");
         ui.window.Close();
     }
     [STAThread] static int Main() {

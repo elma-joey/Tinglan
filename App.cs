@@ -25,7 +25,7 @@ partial class Assistant {
     TextBlock Label(string name) { return Ui<TextBlock>(name); }
     static Brush ColorOf(string color) { return (Brush)new BrushConverter().ConvertFromString(color); }
     readonly TextBox input, result;
-    readonly Brush mint = ColorOf("#67E5CB"), muted = ColorOf("#91A7B8"), peach = ColorOf("#FFB697");
+    readonly Brush mint = ColorOf("#68E7FF"), muted = ColorOf("#91AFC1"), peach = ColorOf("#FFB697");
     string folder = AppDomain.CurrentDomain.BaseDirectory;
     bool agent, hotkey;
     IntPtr handle;
@@ -38,9 +38,12 @@ partial class Assistant {
     internal Assistant() {
         using (var stream = typeof(Assistant).Assembly.GetManifestResourceStream("Main.xaml"))
             window = (Window)XamlReader.Load(stream);
+        using (var stream = typeof(Assistant).Assembly.GetManifestResourceStream("Float.xaml"))
+            mini = (Window)XamlReader.Load(stream);
+        InitViews();
         input = Ui<TextBox>("Input");
         result = Ui<TextBox>("Result");
-        window.MaxHeight = Math.Max(window.MinHeight, SystemParameters.WorkArea.Height - 12);
+        window.Height = Math.Min(window.Height, SystemParameters.WorkArea.Height - 12);
         window.SourceInitialized += delegate {
             handle = new WindowInteropHelper(window).Handle;
             HwndSource.FromHwnd(handle).AddHook(Messages);
@@ -50,7 +53,11 @@ partial class Assistant {
                 key = "F8";
                 hotkey = Desktop.RegisterHotKey(handle, 1, 0x4003, 0x77);
             }
-            Label("KeyHint").Text = keyText = hotkey ? "Ctrl + Alt + "+key+"  ·  全局收音一次，再按取消" : "快捷键不可用，请点击麦克风";
+            if (!hotkey) {
+                key = "F9";
+                hotkey = Desktop.RegisterHotKey(handle, 1, 0x4003, 0x78);
+            }
+            Label("KeyHint").Text = keyText = hotkey ? "点击声环说话   /   Ctrl + Alt + "+key+" 全局收音" : "点击声环说话  ·  全局快捷键已被占用";
         };
         window.Closed += delegate {
             if (hotkey) Desktop.UnregisterHotKey(handle, 1);
@@ -64,6 +71,7 @@ partial class Assistant {
         };
         input.TextChanged += delegate {
             Label("Placeholder").Visibility = input.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            if(chat) ShowExamples();
         };
         InitChat();
         Btn("Local").Click += delegate { Mode(false); };
@@ -84,9 +92,9 @@ partial class Assistant {
             Ui<Panel>("Commands").Children.Add(btn);
         }
         Btn("Clear").Click += delegate { input.Clear(); if(chat) ClearChat(); else if(agent) result.Clear(); Hint(); };
-        Btn("Mic").Click += delegate { ToggleMic(); };
+        Btn("Mic").Click += delegate { if(Busy) Stop(); else ToggleMic(); };
+        Btn("VoiceKey").Click += delegate { if(Busy) Stop(); else ToggleMic(); };
         Btn("Send").Click += delegate { if (Busy) Stop(); else Submit(); };
-        Ui<Canvas>("Wave").SizeChanged += delegate { DrawWave(0); };
         deadline = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
         deadline.Tick += delegate { Stop(); Notify("单次收音最长 30 秒，请分段说。", true); };
         Mode(false,true);
@@ -95,29 +103,15 @@ partial class Assistant {
     IntPtr Messages(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled) {
         if (msg == 0x312 && wParam.ToInt32() == 1) {
             handled = true;
-            if (request == null) ToggleMic();
+            if (Busy) Stop(); else ToggleMic();
         }
         return IntPtr.Zero;
-    }
-    void DrawWave(int level) {
-        var canvas = Ui<Canvas>("Wave");
-        double middle = canvas.ActualWidth / 2;
-        canvas.Children.Clear();
-        for (int sign=-1;sign<=1;sign+=2) {
-            for (int i=0; i*7+55 < middle-5; i++) {
-                double amp = Math.Exp(-i/15.0);
-                double h = 3 + amp * (16 + level*.6) * (1.35 + Math.Sin(i*0.93 + level/15.0));
-                var bar = new Rectangle { Fill=mint, Width=3, Height=Math.Min(84,h),
-                    RadiusX=1.5, RadiusY=1.5, Opacity=.16+amp*.75 };
-                Canvas.SetLeft(bar, middle+sign*(55+i*7)-1.5);
-                Canvas.SetTop(bar,(canvas.ActualHeight-bar.Height)/2);
-                canvas.Children.Add(bar);
-            }
-        }
     }
     void Notify(string text, bool warning=false) {
         Label("Notice").Text = text;
         Label("Notice").Foreground = warning ? peach : muted;
+        if (warning) { if(!Busy) DisplaySignal(Signal.Error); Subtitle(text); }
+        else if (!Busy && !chat) Subtitle(text.StartsWith("已")?text:"");
     }
     void Hint() {
         Notify(chat ? ChatHint : agent ? "语音在本机转写。点发送后，Codex 可读取所选项目并将任务及相关内容发往模型。"
@@ -129,6 +123,7 @@ partial class Assistant {
     }
     void Mode(bool useAgent,bool useChat=false) {
         if (Busy) return;
+        Subtitle("");
         if (chat) chatDraft=input.Text; else if (agent) codexDraft = input.Text; else localDraft = input.Text;
         chat = useChat;
         agent = useAgent;
@@ -139,7 +134,7 @@ partial class Assistant {
         Label("Caption").Text = chat ? "当前对话" : agent ? "Codex 回复" : "可用口令  ·  点击执行";
         foreach (string name in new[]{"Chat","Agent","Local"}) {
             bool current = name == (chat ? "Chat" : agent ? "Agent" : "Local");
-            Btn(name).Background = ColorOf(current ? "#23433F" : "#172430");
+            Btn(name).Background = ColorOf(current ? "#68E4FA" : "Transparent");
             Btn(name).Foreground = current ? mint : muted;
         }
         Ui<FrameworkElement>("Workspace").Visibility = result.Visibility = agent ? Visibility.Visible : Visibility.Collapsed;
@@ -155,16 +150,14 @@ partial class Assistant {
         foreach(string id in new[]{"Chat","Local","Agent","Choose","Clear","Commands","Prompts"})
             Ui<UIElement>(id).IsEnabled = !Busy;
         input.IsReadOnly = Busy;
-        Btn("Mic").IsEnabled = request == null;
         Btn("Send").Content = Busy ? "取消" : agent ? "发送给 Codex" : "执行";
-        Btn("Send").Background = Ui<Ellipse>("Disc").Fill = Busy ? peach : mint;
-        Ui<Ellipse>("Light").Fill = Busy ? mint : muted;
+        Btn("Send").Background = Busy ? peach : mint;
         Label("State").Text = hearing ? "正在收音" : request != null ? "Codex 运行中" : "麦克风已关闭";
         Label("Headline").Text = hearing ? (agent ? "请说出你的任务" : "请说一句口令") :
-            request != null ? "正在等待 Codex 回复" : agent ? "点击麦克风，听写任务" : "点击麦克风，说一句口令";
+            request != null ? "正在等待 Codex 回复" : agent ? "说出你的任务" : "说一句电脑口令";
         if (chat) RefreshChat();
         else { Label("KeyHint").Text=keyText; Btn("Mic").ToolTip="开始或取消本次语音"; }
-        if (!hearing) DrawWave(0);
+        if(!chat) DisplaySignal(hearing ? Signal.Listening : request!=null ? Signal.Task : Signal.Off);
     }
 
     void ReleaseMic() {
@@ -199,6 +192,8 @@ partial class Assistant {
                 bool fallback = false;
                 if (agent && hit != null) {
                     Label("State").Text = "本地转写中";
+                    Label("Headline").Text = "正在转写任务";
+                    DisplaySignal(Signal.Processing);
                     try {
                         var audio = hit.Audio;
                         string transcript = await Task.Run(() => Voice.Recognize(audio));
@@ -226,11 +221,11 @@ partial class Assistant {
         if (agent) {
             input.AppendText((input.Text.Length==0 ? "" : "\n")+text);
             input.ScrollToEnd();
-            if (window.WindowState==WindowState.Minimized) window.WindowState=WindowState.Normal;
-            window.Activate();
+            Expand();
             Notify("已写入草稿，请检查文字和工作目录。尚未发送。");
         } else {
             input.Text = text;
+            if (confidence < .8f && mini.IsVisible) Expand();
             if (confidence < .8f) Notify("识别把握较低，请核对后手动执行。",true);
             else Submit();
         }
@@ -248,7 +243,7 @@ partial class Assistant {
                 Notify("未匹配可用口令。自由描述的任务请切换到 Codex 任务。",true);
                 return;
             }
-            try { run(); Notify("已执行  ·  "+cmd); }
+            try { DisplaySignal(Signal.Off); run(); Notify("已执行  ·  "+cmd); }
             catch (Exception ex) { Notify("无法执行  ·  " + ex.Message,true); }
             return;
         }
@@ -263,6 +258,6 @@ partial class Assistant {
         } catch (Exception ex) {
             result.Text = request.IsCancellationRequested ? "已取消或超过 5 分钟。" : ex.Message;
             Notify("本次任务未完成，草稿已保留。",true);
-        } finally { request.Dispose(); request=null; Refresh(); }
+        } finally { request.Dispose(); request=null; Refresh(); Subtitle(result.Text); }
     }
 }

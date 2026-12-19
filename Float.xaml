@@ -1,0 +1,44 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="听澜 · 悬浮条" Topmost="True" WindowStyle="None" ShowActivated="False" ShowInTaskbar="False" ResizeMode="NoResize"
+ AllowsTransparency="True" Background="Transparent" Width="356" SizeToContent="Height" FontFamily="Microsoft YaHei UI" Foreground="#EFFBFF">
+ <Window.Resources>
+  <Style TargetType="Button">
+   <Setter Property="Background" Value="#102C39"/><Setter Property="Foreground" Value="#BCF5FF"/>
+   <Setter Property="Width" Value="34"/><Setter Property="Height" Value="34"/>
+   <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/><Setter Property="FontSize" Value="15"/>
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Border x:Name="Box" CornerRadius="18" Background="{TemplateBinding Background}">
+     <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="Background" Value="#2F546A"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Box" Property="Opacity" Value=".4"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+ </Window.Resources>
+ <StackPanel Margin="4">
+  <Border Name="Grip" BorderBrush="#5692A9" BorderThickness="1" CornerRadius="32" Height="64" Padding="17,0,12,0">
+   <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint=".75,1"><GradientStop Color="#FB143645"/><GradientStop Offset=".42" Color="#FA071923"/><GradientStop Offset="1" Color="#FB08121F"/></LinearGradientBrush></Border.Background>
+   <Grid>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="67"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+    <Grid Name="Meter" Height="39"/>
+    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="14,0,0,0">
+     <TextBlock Text="J A R V I S" Name="MiniBrand" FontFamily="Consolas" FontSize="11" Foreground="#8DCBDE"/>
+     <TextBlock Name="MiniState" FontSize="14" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+    </StackPanel>
+    <StackPanel Grid.Column="2" Orientation="Horizontal">
+     <Button Name="MiniMic" Content="&#xE720;" AutomationProperties.Name="说话或停止" ToolTip="说一句话"/>
+     <Button Name="MiniWake" Content="唤醒" FontFamily="Microsoft YaHei UI" FontSize="12" Width="46" Margin="6,0,0,0" ToolTip="开启语音唤醒。普通问题和最近四轮问答会发送到 Codex。" AutomationProperties.Name="开启语音唤醒"/>
+     <Button Name="Expand" Margin="6,0,0,0" AutomationProperties.Name="展开主窗口" ToolTip="展开主窗口">
+      <Path Stroke="#BAEBF9" StrokeThickness="1.6" Data="M 0,5 L 0,0 5,0 M 9,0 L 14,0 14,5 M 14,9 L 14,14 9,14 M 5,14 L 0,14 0,9"/>
+     </Button>
+    </StackPanel>
+   </Grid>
+  </Border>
+  <Border Name="SubPanel" Margin="12,6,12,0" Background="#F2091A26" CornerRadius="12" BorderThickness="1" BorderBrush="#345564" Padding="15,11" Visibility="Collapsed">
+   <TextBlock Name="Subtitle" FontSize="13" TextWrapping="Wrap" MaxHeight="42" LineHeight="20" TextTrimming="CharacterEllipsis"/>
+  </Border>
+ </StackPanel>
+</Window>
