@@ -1,6 +1,7 @@
 /voice/
 /checks/
 /dist/
+/desktop/node_modules/
 *.dll
 *.exe
 *.pdb

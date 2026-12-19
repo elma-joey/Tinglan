@@ -8,7 +8,9 @@ static class Dialogue {
     static readonly Regex Punctuation = new Regex(@"[\s。！？、，,.!?：:]+");
     static readonly Regex Polite = new Regex(
         @"^(?:(?:请问|请你|请|帮我|帮忙|给我|麻烦你|麻烦|能不能|能否|能帮我|可以|可不可以|我想要|我想|我要|你能|你可以|现在|先|再|把|一下|用一下|用|将|来个|来一个)+)|(?:(?:一下子|一下|一点点|一些|一点|好吗|可以吗|好不好|行吗|吧|呀|啊|呢|嘛|谢谢你|谢谢)+)$");
-    static readonly Dictionary<string,string> Apps = new Dictionary<string,string> {
+    static readonly Dictionary<string,string> Apps = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase) {
+        {"飞书","打开飞书"},{"Feishu","打开飞书"},{"微信","打开微信"},{"WeChat","打开微信"},
+        {"谷歌浏览器","打开谷歌浏览器"},{"Chrome","打开谷歌浏览器"},{"GoogleChrome","打开谷歌浏览器"},
         {"记事本","打开记事本"},{"便签本","打开记事本"},{"计算器","打开计算器"},
         {"画图工具","打开画图"},{"画图","打开画图"},{"画板","打开画图"},
         {"资源管理器","打开资源管理器"},{"文件管理器","打开资源管理器"},
@@ -41,6 +43,8 @@ static class Dialogue {
     }
     internal static string Reply(string text) {
         var s=Clean(text);
+        if (Regex.IsMatch(s,@"^(?:打开|启动|点开)[\u4e00-\u9fffA-Za-z0-9]{1,14}$"))
+            return "这条打开指令还不支持。可以在电脑口令页查看支持的应用。";
         if (Regex.IsMatch(text.Trim(),@"^(谢谢|谢谢你|多谢)[。！!，,]*$")) return "不客气。";
         if (s=="" || Regex.IsMatch(s,@"^(?:你好|您好|嗨|在吗|你在吗|你在不在|早上好|晚上好|听得见吗|能听见吗|听见我说话吗)$")) return "我在，请说。";
         if (Regex.IsMatch(s,@"^(?:(?:告诉我|看看|看一下)?(?:现?在)?(?:是)?几点(?:钟|了|钟了)?|时间|报时|报个时|现在的时间)$")) return "现在是"+DateTime.Now.ToString("H点mm分")+"。";
@@ -49,6 +53,15 @@ static class Dialogue {
         if (s=="做什么" || s=="你会什么" || s=="干什么" || s=="做些什么") return "我能打开计算器、切换窗口、调节音量，也能回答问题。你还可以让我给代码助手起草任务。";
         if (Regex.IsMatch(s,@"^(?:不要|别|不用|不许|先别|请勿|不要再|取消)")) return "好的，我不操作。";
         return null;
+    }
+    internal static bool CompareScreen(string text) {
+        return Regex.IsMatch(Clean(text),@"^(?:对比|比较)(?:一下)?(?:刚才和现在的|刚才的|前后的)?(?:主屏|屏幕|画面)(?:变化)?$");
+    }
+    internal static bool WantsScreen(string text) {
+        if(CompareScreen(text)) return true;
+        string s=Clean(text);
+        if(Regex.IsMatch(s,@"(?<!识)别|不看|不用|不要|禁止|取消|无需|请勿|不发|关闭看屏|看屏功能")) return false;
+        return Regex.IsMatch(s,@"^(?:你)?(?:(?:看一看|看一下|看看|看|查看|分析|读一下|读读|解释一下|识别一下|识别|描述一下|检查一下|总结一下)(?:我的?)?(?:现在|当前|这个|电脑|主)?(?:屏幕|主屏|画面|屏上|这个报错|这个错误|这个窗口)|看屏$|(?:当前|现在|我的)?屏幕上(?:有|是|显示|写|这个|的|怎么|什么))");
     }
     internal static string Draft(string text) {
         var match=Regex.Match(text,@"^(?:请|请你|帮我)?(?:让|请|叫|交给|呼叫|告诉)\s*(?:代码助手|codex)[，,：: ]*(.*)$",RegexOptions.IgnoreCase);

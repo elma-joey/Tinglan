@@ -87,10 +87,11 @@ partial class Assistant {
             default: phase=chat?"IDLE":"READY";break;
         }
         Label("Phase").Text=phase;
+        UpdateLiveStatus();
         Label("Phase").Foreground=accent;
         Ui<Ellipse>("Light").Fill=value==Signal.Off ? muted : accent;
         Small<TextBlock>("MiniState").Text=Label("State").Text;
-        Small<TextBlock>("MiniBrand").Text=chat?"J A R V I S":agent?"C O D E X":"电脑口令";
+        Small<TextBlock>("MiniBrand").Text=live!=null?(ControlOn?"LIVE + 键鼠":"LIVE"):chat?"J A R V I S":agent?"C O D E X":"电脑口令";
         Small<TextBlock>("MiniBrand").Foreground=accent;
         var button=Small<Button>("MiniMic");
         button.Content=Busy ? (object)new Rectangle { Width=11,Height=11,RadiusX=2,RadiusY=2,Fill=peach } : "\uE720";

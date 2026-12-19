@@ -3,14 +3,14 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Speech.Synthesis;
-using System.Speech.Recognition;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 
 partial class Assistant {
-    const string ChatHint = "唤醒监听在本机进行。对话时，常用口令在本地执行，其他问题及最近 4 轮问答会发送到 Codex。";
+    readonly ChatBridge bridge=new ChatBridge();
+    IntPtr speechWindow;
     bool chat, wake;
     string chatDraft="", status="", heading="";
     TextBox transcript;
@@ -23,6 +23,7 @@ partial class Assistant {
 
     void InitChat() {
         transcript=Ui<TextBox>("Transcript");
+        Ui<CheckBox>("ScreenMode").Click+=delegate { Notify(ChatHint); };
         Btn("Chat").Click+=delegate { Mode(false,true); };
         Btn("Wake").Click+=delegate { if (Busy) Stop(); else RunChat(true,null); };
         foreach(string name in new[]{"ExampleTime","ExampleAction","ExampleChat"}) {
@@ -41,6 +42,7 @@ partial class Assistant {
         Ui<FrameworkElement>("Prompts").Visibility=chat && transcript.Text.Length==0 ? Visibility.Visible : Visibility.Collapsed;
     }
     void ClearChat() {
+        bridge.Close();
         turns.Clear();
         Subtitle("");
         transcript.Clear();
@@ -61,6 +63,7 @@ partial class Assistant {
         Refresh();
     }
     void RefreshChat() {
+        Ui<CheckBox>("ScreenMode").IsEnabled=!Busy;
         Btn("Wake").Content=wake ? "关闭语音唤醒" : "开启语音唤醒";
         Btn("Wake").Foreground=wake ? peach : mint;
         Btn("Wake").IsEnabled=wake || !Busy;
@@ -74,56 +77,22 @@ partial class Assistant {
 
     async Task<string> Listen(bool waiting, CancellationToken token) {
         Stage(waiting ? Signal.Standby : Signal.Listening, waiting ? "等待唤醒" : "正在收音",waiting ? "说「贾维斯」唤醒我" : "我在听，请说");
-        using (var ear=Desktop.Engine(true))
-        using (var limit=CancellationTokenSource.CreateLinkedTokenSource(token)) {
-            if (waiting) {
-                ear.InitialSilenceTimeout=TimeSpan.Zero;
-                ear.SpeechDetected+=(s,e)=>{
-                    try { limit.CancelAfter(TimeSpan.FromSeconds(30)); }
-                    catch (ObjectDisposedException) {}
-                };
-                ear.EndSilenceTimeout=TimeSpan.FromMilliseconds(850);
-                ear.EndSilenceTimeoutAmbiguous=TimeSpan.FromMilliseconds(1100);
-            } else {
-                ear.InitialSilenceTimeout=TimeSpan.FromSeconds(12);
-                limit.CancelAfter(TimeSpan.FromSeconds(30));
-            }
-            var done=new TaskCompletionSource<RecognitionResult>(TaskCreationOptions.RunContinuationsAsynchronously);
-            RecognitionResult rejected=null;
-            ear.SpeechRecognitionRejected+=(s,ev)=>rejected=ev.Result;
-            ear.RecognizeCompleted+=(s,ev)=>{
-                if (ev.Error!=null) done.TrySetException(ev.Error);
-                else done.TrySetResult(ev.Cancelled ? null : ev.Result ?? rejected);
-            };
-            if (!waiting) ear.AudioLevelUpdated+=(s,ev)=>window.Dispatcher.BeginInvoke(new Action(()=>{
-                if(!done.Task.IsCompleted && !token.IsCancellationRequested) DrawWave(ev.AudioLevel);
-            }));
+        Stream source=null;
 #if SMOKE
-            if (samples.Count==0) throw new Exception("Missing voice fixture");
-            ear.SetInputToWaveStream(samples.Dequeue());
-#else
-            ear.SetInputToDefaultAudioDevice();
+        if(samples.Count==0) throw new Exception("Missing voice fixture");
+        source=samples.Dequeue();
 #endif
-            ear.RecognizeAsync(RecognizeMode.Single);
-            using (limit.Token.Register(()=>done.TrySetCanceled())) {
-                RecognitionResult hit;
-                try { hit=await done.Task; }
-                catch (OperationCanceledException) {
-                    ear.RecognizeAsyncCancel();
-                    token.ThrowIfCancellationRequested();
-                    return "";
-                }
-                token.ThrowIfCancellationRequested();
-                if (hit==null || hit.Audio==null) return "";
-                if (!waiting) Stage(Signal.Processing,"本地转写","正在听懂你的话");
-                var audio=hit.Audio;
-                string text=await Task.Run(()=>Voice.Recognize(audio),token);
-                token.ThrowIfCancellationRequested();
+        using(source) {
+            string text=await Task.Run(()=>FastSpeech.Listen(waiting,source,amount=>{
+                window.Dispatcher.BeginInvoke(new Action(()=>{
+                    if(!token.IsCancellationRequested && signal==Signal.Listening) DrawWave(amount);
+                }));
+            },token,()=>speechWindow=LiveCommand.GetForegroundWindow()),token);
+            token.ThrowIfCancellationRequested();
 #if SMOKE
-                Console.WriteLine("Heard: "+text+" / "+hit.Text);
+            Console.WriteLine("Heard: "+text);
 #endif
-                return text;
-            }
+            return text;
         }
     }
 
@@ -175,6 +144,7 @@ partial class Assistant {
             Notify(ChatHint);
             do {
                 token.ThrowIfCancellationRequested();
+                speechWindow=LiveCommand.GetForegroundWindow();
                 var text=typed ?? await Listen(waiting,token);
                 string rest;
                 bool named=Dialogue.SplitWake(text,out rest);
@@ -196,7 +166,28 @@ partial class Assistant {
                     await Speak("我在，请说。",token);
                     continue;
                 }
-                AddLine("你",text);
+                var operation=LiveCommand.Parse(text);
+                AddLine("你",operation!=null && operation.op=="type"?"输入文字（内容已隐藏）":text);
+                if(operation!=null) {
+                    string reply;
+                    if(operation.op=="stop") {
+                        DisableLive();
+                        reply="实时感知和键鼠控制已关闭。";
+                    } else if(operation.op=="read" && live!=null) {
+                        reply=await ReadCurrent(token);
+                    } else if(live==null || (operation.op!="status" && !ControlOn)) {
+                        reply="请先打开实时感知。操作电脑还要开启键鼠控制。";
+                    } else {
+                        Stage(Signal.Processing,"本地控制","正在核对目标");
+                        try { reply=await operation.Execute(live,speechWindow,reading,token); }
+                        catch(Exception error) {token.ThrowIfCancellationRequested(); reply="操作已停止。"+error.Message;}
+                    }
+                    token.ThrowIfCancellationRequested();
+                    AddLine("贾维斯",reply);
+                    await Speak(reply,token);
+                    if(operation.op=="stop") break;
+                    continue;
+                }
                 string clean=Dialogue.Clean(text);
                 bool off=clean=="关闭唤醒" || clean=="关闭语音唤醒" || clean=="停止监听" || clean=="关闭麦克风";
                 if (off || clean=="结束对话" || clean=="休息" || clean=="再见" || clean=="先这样" || clean=="不用了") {
@@ -222,21 +213,25 @@ partial class Assistant {
                 lastCommand=command;
                 string answer;
                 if (command!=null) {
-                    Desktop.Actions[command]();
-                    answer="已"+command+"。";
+                    try {
+                        Desktop.Actions[command]();
+                        answer="已"+command+"。";
+                    } catch (Exception ex) {
+                        answer="无法"+command+"。"+ex.Message;
+                    }
                 } else {
                     answer=Dialogue.Reply(text);
                     if (answer==null) {
-                        Stage(Signal.Processing,"Codex 对话","正在思考");
-                        using (var timeout=CancellationTokenSource.CreateLinkedTokenSource(token)) {
-                            timeout.CancelAfter(TimeSpan.FromSeconds(75));
-                            answer=await Codex.Chat(Dialogue.Prompt(turns,text),timeout.Token);
-                        }
+                        bool screen=Dialogue.WantsScreen(text);
+                        if(screen && !ScreenEnabled)
+                            answer="看屏已关闭。请先开启按需看屏，再说「看看屏幕」。";
+                        else answer=await AskAssistant(text,screen,token);
                     }
                 }
                 token.ThrowIfCancellationRequested();
                 AddLine("贾维斯",answer);
-                turns.Enqueue("用户："+text+"\n贾维斯："+answer.Substring(0,Math.Min(answer.Length,500)));
+                if(!Dialogue.WantsScreen(text))
+                    turns.Enqueue("用户："+text+"\n贾维斯："+answer.Substring(0,Math.Min(answer.Length,500)));
                 while(turns.Count>4) turns.Dequeue();
                 await Speak(answer,token);
             } while(continuous);
@@ -261,6 +256,37 @@ partial class Assistant {
             if (draft.Length>0) input.AppendText((input.Text.Length>0 ? "\n" : "")+draft);
             Notify("已转到 Codex 草稿。请核对任务及工作目录，再点击发送。");
             Expand();
+        }
+    }
+    async Task<string> AskAssistant(string text,bool screen,CancellationToken token) {
+        Stage(Signal.Processing,screen?"主屏快照":"Codex 对话",screen?"正在查看主屏":"正在思考");
+        string image=null,prior=null;
+        bool compare=Dialogue.CompareScreen(text);
+        if(compare && live==null) return "请先开启实时感知，等画面发生变化后再比较。";
+        if(screen && live!=null) {
+            var frame=await live.Call(new {op="view",compare},token);
+            if(compare && frame.previous==null) return "最近没有两张不同的画面可供比较。";
+            await Task.Run(()=>{
+                image=EncodeLive(frame,frame.pixels);
+                if(compare) prior=EncodeLive(frame,frame.previous);
+            },token);
+        } else if(screen) image=await CaptureScreen(token);
+        token.ThrowIfCancellationRequested();
+        string previous=transcript.Text;
+        using(var timeout=CancellationTokenSource.CreateLinkedTokenSource(token)) {
+            timeout.CancelAfter(TimeSpan.FromSeconds(75));
+            bool first=true;
+            try {
+                string prompt=Dialogue.Prompt(turns,text)+(compare?"\n两张图片依次为较早画面和当前画面，请简述变化。":"");
+                return await bridge.Ask(prompt,image,delta=>{
+                    if(first) {transcript.AppendText("\n\n贾维斯   ");first=false;}
+                    transcript.AppendText(delta);
+                    transcript.ScrollToEnd();
+                    Subtitle(transcript.Text.Substring(previous.Length).Trim());
+                },timeout.Token,prior);
+            } finally {
+                if(!first) transcript.Text=previous;
+            }
         }
     }
 }

@@ -19,12 +19,30 @@ static class Desktop {
     static void Launch(string program) {
         Process.Start(Path.Combine(Environment.SystemDirectory, program));
     }
+    // Resolve only predefined Start menu entries, never a path supplied by speech.
+    static string Shortcut(string relative) {
+        foreach(var root in new[]{Environment.SpecialFolder.Programs,Environment.SpecialFolder.CommonPrograms}) {
+            var dir=Environment.GetFolderPath(root);
+            if(dir.Length==0) continue;
+            string file=Path.Combine(dir,relative+".lnk");
+            if (File.Exists(file)) return file;
+        }
+        return null;
+    }
+    static void OpenApp(string name,string relative) {
+        string file=Shortcut(relative) ?? (relative==name ? null : Shortcut(name));
+        if (file==null) throw new InvalidOperationException("开始菜单里没有找到"+name+"，请检查是否已安装。");
+        Process.Start(new ProcessStartInfo(file){UseShellExecute=true});
+    }
 
     // Only fixed commands can produce an OS action. Input never becomes a shell command.
     internal const string Ask = "呼叫代码助手";
     internal static readonly Dictionary<string, Action> Actions = new Dictionary<string, Action> {
         {"打开记事本", () => Launch("notepad.exe")},
         {"打开计算器", () => Launch("calc.exe")},
+        {"打开飞书", () => OpenApp("飞书","飞书")},
+        {"打开微信", () => OpenApp("微信",@"微信\微信")},
+        {"打开谷歌浏览器", () => OpenApp("谷歌浏览器","Google Chrome")},
         {"打开画图", () => Launch("mspaint.exe")},
         {"打开资源管理器", () => Process.Start(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"))},
         {"切换窗口", () => Tap(0x09, 0x12)},
@@ -50,8 +68,8 @@ static class Desktop {
                 e.LoadGrammar(new Grammar(builder));
             }
             e.InitialSilenceTimeout = TimeSpan.FromSeconds(7);
-            e.EndSilenceTimeout = TimeSpan.FromMilliseconds(dictation ? 1100 : 400);
-            e.EndSilenceTimeoutAmbiguous = TimeSpan.FromMilliseconds(dictation ? 1500 : 650);
+            e.EndSilenceTimeout = TimeSpan.FromMilliseconds(dictation ? 550 : 200);
+            e.EndSilenceTimeoutAmbiguous = TimeSpan.FromMilliseconds(dictation ? 750 : 320);
             return e;
         } catch { e.Dispose(); throw; }
     }

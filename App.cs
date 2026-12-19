@@ -57,11 +57,17 @@ partial class Assistant {
                 key = "F9";
                 hotkey = Desktop.RegisterHotKey(handle, 1, 0x4003, 0x78);
             }
+            if (!hotkey) {
+                key = "F10";
+                hotkey = Desktop.RegisterHotKey(handle, 1, 0x4003, 0x79);
+            }
             Label("KeyHint").Text = keyText = hotkey ? "点击声环说话   /   Ctrl + Alt + "+key+" 全局收音" : "点击声环说话  ·  全局快捷键已被占用";
         };
         window.Closed += delegate {
+            DisableLive();
             if (hotkey) Desktop.UnregisterHotKey(handle, 1);
             Stop();
+            bridge.Close();
         };
         window.PreviewKeyDown += (sender,e) => {
             if (e.Key == Key.Escape) { Stop(); e.Handled = true; }
@@ -73,7 +79,9 @@ partial class Assistant {
             Label("Placeholder").Visibility = input.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
             if(chat) ShowExamples();
         };
+        window.ContentRendered+=WarmVoice;
         InitChat();
+        InitLive();
         Btn("Local").Click += delegate { Mode(false); };
         Btn("Agent").Click += delegate { Mode(true); };
         Btn("Choose").Click += delegate {
@@ -100,7 +108,20 @@ partial class Assistant {
         Mode(false,true);
     }
 
+    async void WarmVoice(object sender,EventArgs args) {
+        window.ContentRendered-=WarmVoice;
+        try { await Task.Run((Action)Voice.WarmUp); }
+        catch (Exception ex) { Notify("本地语音模型加载失败。"+ex.Message,true); }
+    }
+
     IntPtr Messages(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled) {
+        if(msg==0x312 && wParam.ToInt32()==2) {
+            handled=true;
+            DisableLive();
+            Stop();
+            Notify("实时感知和键鼠控制已关闭。");
+            return IntPtr.Zero;
+        }
         if (msg == 0x312 && wParam.ToInt32() == 1) {
             handled = true;
             if (Busy) Stop(); else ToggleMic();
@@ -123,6 +144,7 @@ partial class Assistant {
     }
     void Mode(bool useAgent,bool useChat=false) {
         if (Busy) return;
+        if(!useChat && live!=null) DisableLive();
         Subtitle("");
         if (chat) chatDraft=input.Text; else if (agent) codexDraft = input.Text; else localDraft = input.Text;
         chat = useChat;

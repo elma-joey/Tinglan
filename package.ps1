@@ -1,14 +1,17 @@
 $ErrorActionPreference = 'Stop'
 Push-Location $PSScriptRoot
 try {
-    $output = Join-Path $PSScriptRoot 'dist\v0.3.0'
+    $output = Join-Path $PSScriptRoot 'dist\v0.5.0'
     $app = Join-Path $output 'app'
     ./build.ps1 -OutputDir $app
+    . ./desktop-runtime.ps1
     $files = [ordered]@{}
+    foreach ($name in $desktopFiles) { $files[$name] = Join-Path $app $name }
     foreach ($name in 'Tinglan.exe','sherpa-onnx.dll','sherpa-onnx-c-api.dll','onnxruntime.dll') {
         $files[$name] = Join-Path $app $name
     }
-    foreach ($name in 'voice/model.int8.onnx','voice/tokens.txt','README.md','THIRD-PARTY.md','docs/jarvis.png','docs/mini.png',
+    foreach ($name in 'LingyuServer.cjs','licenses/Lingyu-MIT.txt','licenses/Opensky-MIT.txt',
+             'voice/model.int8.onnx','voice/tokens.txt','README.md','THIRD-PARTY.md','docs/jarvis.png','docs/mini.png',
              'licenses/FunASR-MODEL-LICENSE.txt','licenses/ONNX-Runtime.txt',
              'licenses/ONNX-Runtime-ThirdPartyNotices.txt','licenses/sherpa-onnx.txt') {
         $files[$name] = Join-Path $PSScriptRoot $name
