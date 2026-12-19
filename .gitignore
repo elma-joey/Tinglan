@@ -1,0 +1,6 @@
+/voice/
+/checks/
+/dist/
+*.dll
+*.exe
+*.pdb

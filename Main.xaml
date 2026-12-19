@@ -1,0 +1,109 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="听澜  ·  个人语音助手" Width="612" Height="690" MinWidth="530" MinHeight="620"
+ WindowStartupLocation="CenterScreen" Background="#101821" Foreground="#F0F5F7"
+ FontFamily="Microsoft YaHei UI" FontSize="14" UseLayoutRounding="True">
+ <Window.Resources>
+  <Style TargetType="Button">
+   <Setter Property="Foreground" Value="#DCE6EB"/>
+   <Setter Property="Background" Value="#20303F"/>
+   <Setter Property="Padding" Value="15,9"/>
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Template">
+    <Setter.Value><ControlTemplate TargetType="Button">
+     <Border x:Name="box" Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}" CornerRadius="8">
+      <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+     </Border>
+     <ControlTemplate.Triggers>
+      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="box" Property="Opacity" Value=".78"/></Trigger>
+      <Trigger Property="IsPressed" Value="True"><Setter TargetName="box" Property="Opacity" Value=".55"/></Trigger>
+      <Trigger Property="IsEnabled" Value="False"><Setter TargetName="box" Property="Opacity" Value=".45"/></Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value>
+   </Setter>
+  </Style>
+  <Style TargetType="TextBox">
+   <Setter Property="Background" Value="#172430"/><Setter Property="Foreground" Value="#F0F5F7"/>
+   <Setter Property="CaretBrush" Value="#67E5CB"/><Setter Property="BorderThickness" Value="0"/>
+   <Setter Property="TextWrapping" Value="Wrap"/><Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
+  </Style>
+ </Window.Resources>
+ <Grid Margin="26,20,26,18">
+  <Grid.RowDefinitions>
+   <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+   <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/>
+   <RowDefinition Height="Auto"/>
+  </Grid.RowDefinitions>
+  <DockPanel>
+   <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+    <Ellipse Name="Light" Width="7" Height="7" Fill="#91A7B8" Margin="0,0,8,0"/>
+    <TextBlock Name="State" Text="麦克风已关闭" Foreground="#BCCBD7" FontSize="13"/>
+   </StackPanel>
+   <StackPanel Orientation="Horizontal">
+    <Path Stroke="#67E5CB" StrokeThickness="3" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M 0,15 L 0,20 M 6,8 L 6,27 M 12,1 L 12,33 M 18,10 L 18,24 M 24,14 L 24,20" VerticalAlignment="Center"/>
+    <TextBlock Text="听澜" Margin="12,0,10,0" FontSize="23" FontWeight="Bold"/>
+    <TextBlock Text="TINGLAN" FontFamily="Consolas" FontSize="14" VerticalAlignment="Center" Foreground="#91A7B8" Margin="0,5,0,0"/>
+   </StackPanel>
+  </DockPanel>
+  <UniformGrid Grid.Row="1" Columns="3" Margin="0,20,0,0">
+   <Button Name="Chat" Content="贾维斯" Margin="0,0,6,0"/>
+   <Button Name="Local" Content="电脑口令" Margin="0,0,3,0"/>
+   <Button Name="Agent" Content="Codex 任务  ·  只读" Margin="3,0,0,0"/>
+  </UniformGrid>
+  <StackPanel Grid.Row="2" Margin="0,15,0,16">
+   <Grid Height="92">
+    <Canvas Name="Wave" IsHitTestVisible="False" ClipToBounds="True"/>
+    <Button Name="Mic" Width="78" Height="78" Padding="0" Background="Transparent" ToolTip="开始或取消本次语音" AutomationProperties.Name="麦克风">
+     <Grid Width="78" Height="78">
+      <Ellipse Fill="#223F43" Stroke="#377F78"/>
+      <Ellipse Name="Disc" Width="62" Height="62" Fill="#67E5CB"/>
+      <Path Name="Glyph" Stroke="#101821" StrokeThickness="2.4" HorizontalAlignment="Center" VerticalAlignment="Center" Data="M 6,6 A 6,6 0 1 1 18,6 L 18,14 A 6,6 0 1 1 6,14 Z M 1,13 C 1,29 23,29 23,13 M 12,25 L 12,31 M 6,31 L 18,31"/>
+     </Grid>
+    </Button>
+   </Grid>
+   <TextBlock Name="Headline" Text="点击麦克风，说一句口令" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,4,0,6"/>
+   <TextBlock Name="KeyHint" Foreground="#A3B6C6" FontSize="12" HorizontalAlignment="Center"/>
+  </StackPanel>
+  <Grid Grid.Row="3" Name="WakeBar" Margin="0,0,0,12">
+   <Button Name="Wake" HorizontalAlignment="Left" Padding="14,8" Foreground="#67E5CB" Content="开启语音唤醒"/>
+   <CheckBox Name="ReadAloud" IsChecked="True" FontSize="13" Foreground="#DCE6EB" HorizontalAlignment="Right" VerticalAlignment="Center" VerticalContentAlignment="Center" Content=" 语音回复"/>
+  </Grid>
+  <Grid Grid.Row="3" Name="Workspace" Margin="0,0,0,12">
+    <Button Name="Choose" Content="换目录" FontSize="12" Padding="11,5" HorizontalAlignment="Right"/>
+    <TextBlock Name="Folder" Foreground="#BCCBD7" TextTrimming="CharacterEllipsis" FontSize="13" VerticalAlignment="Center" Margin="0,0,80,0"/>
+  </Grid>
+  <Border Grid.Row="4" Background="#172430" BorderBrush="#354758" BorderThickness="1" CornerRadius="10" Padding="12,10">
+   <Grid>
+    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+    <TextBox Name="Input" VerticalContentAlignment="Center" FontSize="15" MaxLength="8000" Padding="0,3" AutomationProperties.Name="输入内容"/>
+    <TextBlock Name="Placeholder" IsHitTestVisible="False" Foreground="#91A7B8" VerticalAlignment="Center"/>
+    <Button Grid.Column="1" Name="Send" FontWeight="SemiBold" Margin="8,0,0,0" VerticalAlignment="Center" Background="#67E5CB" Foreground="#101821"/>
+   </Grid>
+  </Border>
+  <Grid Grid.Row="5" Margin="0,18,0,0">
+   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+   <DockPanel>
+    <Button Name="Clear" Content="清空" Padding="8,3" Background="Transparent" FontSize="12" DockPanel.Dock="Right" Foreground="#A3B6C6"/>
+    <TextBlock Name="Caption" FontWeight="SemiBold" VerticalAlignment="Center"/>
+   </DockPanel>
+   <Grid Grid.Row="1" Margin="0,9,0,0">
+    <ScrollViewer Name="Examples" VerticalScrollBarVisibility="Auto"><UniformGrid Name="Commands" Columns="3" VerticalAlignment="Top"/></ScrollViewer>
+    <TextBox Name="Result" IsReadOnly="True" Padding="10" FontSize="14" AutomationProperties.Name="Codex 回复"/>
+    <TextBox Name="Transcript" IsReadOnly="True" Padding="10" FontSize="14" AutomationProperties.Name="对话记录"/>
+    <ScrollViewer Name="Prompts" VerticalScrollBarVisibility="Auto">
+     <StackPanel>
+      <TextBlock Foreground="#A3B6C6" Margin="2,3,0,12" Text="开启唤醒，叫一声「贾维斯」，听到「我在」后接着说。"/>
+      <WrapPanel>
+       <Button Name="ExampleTime" Content="现在几点了？" Margin="0,0,8,7"/>
+       <Button Name="ExampleAction" Content="帮我把计算器打开一下" Margin="0,0,8,7"/>
+       <Button Name="ExampleChat" Content="给我讲一个关于宇宙的冷知识"/>
+      </WrapPanel>
+     </StackPanel>
+    </ScrollViewer>
+   </Grid>
+  </Grid>
+  <Border Grid.Row="6" BorderThickness="0,1,0,0" BorderBrush="#2B3B49" Margin="0,12,0,0" Padding="0,12,0,0">
+   <TextBlock Name="Notice" TextWrapping="Wrap" Foreground="#A3B6C6" FontSize="13"/>
+  </Border>
+ </Grid>
+</Window>
